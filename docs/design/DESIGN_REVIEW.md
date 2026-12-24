@@ -66,3 +66,16 @@
 - **iPhone Duo / 折叠屏**：本次没有 Duo 模拟器验证，也未针对折叠处/侧边栏做专门规则；使用系统 `TabBarController` 和 `NavigationStack` 以默认方式适配，不声称已验证。
 - **网络与隐私**：设备 HTTP 走局域网，默认 `192.168.4.1`；连接密码只存系统钥匙串。截图来自本机 mock；应用没有引入第三方分析或云端服务。
 - **无障碍测试**：已完成模拟器最大动态字体的视觉验证与模型级回归；VoiceOver 的实际朗读顺序、Switch Control、键盘全键盘访问尚未在本环境人工逐项走查，需作为下一次真机验收。
+
+---
+
+## addendum — v4.1.0 Bluetooth hub + original console
+
+范围：第五个「蓝牙」标签（原生 Hub）与全屏打开的原版 v3.17.1 蓝牙车控台。此范围评分：**Good**（限定于 Hub 与桥接架构；原版页面视觉不属于本次重设计）。
+
+- **What works**：Hub 沿用 `NRCard` / `NRInlineBanner` / `NRSectionHeader`，44pt 按钮与 Dynamic Type；主标签变 5 个，仍在 HIG 的 5 项内。连接状态、扫描候选、错误提示用文字 + 图标；没有颜色单一载体。
+- **What works**：完整原版控制台通过全屏 cover 打开，拥有自己的 5 个底部标签；不会在主 App 的标签栏里叠第二套导航。原生「完成」提供明确退出；不会出现“层层嵌套”的返回栈。
+- **Craft note**：两种视觉语言（新 Hub 的克制系统风、原版页面自带的主题色/排版）并置是一个有意识的取舍：功能 100% 复刻优先于统一字号与配色。Hub 明确写“原版 v3.17.1 页面”，不让用户误以为是新设计。
+- **Improvement [Medium]**：原版页面固定为 v3.17.1，页面自带“APP 更新”卡片在本分支只显示“界面已是最新”。原因是签名页面包热更新未移植（`/native/ui-update/*` 返回内置/无更新）。文案诚实，但“检查”按钮没有实际更新能力。修复：下一版移植 PageVerify/签名验证与版本化页面注入，或明确隐藏该卡。
+- **Improvement [Medium]**：Hub 目前显示连接状态的区域需要在真实 iOS 上验证；模拟器只有 unsupported 状态。文字“模拟器没有蓝牙”来自真实 `CBCentralManager` 状态，不是伪造；但没有在真机验证配对/重连/扫描的无障碍朗读。见 [VERIFICATION.md](../VERIFICATION.md)。
+- **Platform notes**：CoreBluetooth 是 iOS 17 部署目标可用的 API；`NSBluetoothAlwaysUsageDescription` 已更新。iOS 无法给外设 MAC 地址，页面里的 address 是 `CBPeripheral.identifier` UUID；这是平台限制，不伪装成 MAC。

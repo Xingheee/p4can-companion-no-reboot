@@ -9,13 +9,15 @@ final class RootTabBarController: UITabBarController {
     static let overviewIndex = 0
     static let controlsIndex = 1
     static let noRebootIndex = 2
-    static let settingsIndex = 3
+    static let bluetoothIndex = 3
+    static let settingsIndex = 4
 
     private let environment: AppEnvironment
 
     private var overviewController: UIViewController!
     private var controlsController: UIViewController!
     private var noRebootController: UIViewController!
+    private var bluetoothController: UIViewController!
     private var settingsController: UIViewController!
 
     init(environment: AppEnvironment) {
@@ -70,6 +72,13 @@ final class RootTabBarController: UITabBarController {
             accessibilityLabel: L10n.t("TLSSC 免重启诊断", "TLSSC no-reboot diagnostics"),
             tag: Self.noRebootIndex
         )
+        bluetoothController = makeHosting(
+            BluetoothHubView(),
+            title: L10n.t("蓝牙", "Bluetooth"),
+            image: "dot.radiowaves.left.and.right",
+            accessibilityLabel: L10n.t("P4-CAN 蓝牙直连与控制台", "P4-CAN Bluetooth link and console"),
+            tag: Self.bluetoothIndex
+        )
         settingsController = makeHosting(
             SettingsHomeView(),
             title: L10n.t("设置", "Settings"),
@@ -78,7 +87,7 @@ final class RootTabBarController: UITabBarController {
             tag: Self.settingsIndex
         )
 
-        viewControllers = [overviewController, controlsController, noRebootController, settingsController]
+        viewControllers = [overviewController, controlsController, noRebootController, bluetoothController, settingsController]
         selectedIndex = Self.overviewIndex
 
         environment.onSelectTab = { [weak self] index in
@@ -94,7 +103,7 @@ final class RootTabBarController: UITabBarController {
         #if DEBUG
         // SIMCTL_CHILD_P4CAN_TAB=2 is used by the screenshot/smoke scripts.
         if let raw = ProcessInfo.processInfo.environment["P4CAN_TAB"],
-           let index = Int(raw), index >= 0, index < 4 {
+           let index = Int(raw), index >= 0, index < 5 {
             selectedIndex = index
         }
         #endif
@@ -114,6 +123,8 @@ final class RootTabBarController: UITabBarController {
         controlsController?.tabBarItem.accessibilityLabel = L10n.t("车辆功能控制", "Vehicle controls")
         noRebootController?.tabBarItem.title = L10n.t("免重启", "No-Reboot")
         noRebootController?.tabBarItem.accessibilityLabel = L10n.t("TLSSC 免重启诊断", "TLSSC no-reboot diagnostics")
+        bluetoothController?.tabBarItem.title = L10n.t("蓝牙", "Bluetooth")
+        bluetoothController?.tabBarItem.accessibilityLabel = L10n.t("P4-CAN 蓝牙直连与控制台", "P4-CAN Bluetooth link and console")
         settingsController?.tabBarItem.title = L10n.t("设置", "Settings")
         settingsController?.tabBarItem.accessibilityLabel = L10n.t("设置与维护", "Settings and maintenance")
         setNeedsStatusBarAppearanceUpdate()

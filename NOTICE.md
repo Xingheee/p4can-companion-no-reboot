@@ -24,6 +24,19 @@ This repository contains or derives from the following projects:
   No firmware binaries are bundled here. The mock endpoints are a local test
   fixture, not the firmware implementation.
 
+## P4can-Bluetooth / original Bluetooth console
+
+- Protocol reference: https://github.com/baicyber/P4can-Bluetooth
+- License: MIT, Copyright (c) 2026 baicyber.
+- `P4CANCompanion/Resources/BluetoothConsole.html` is the unmodified
+  `index.html` from the P4-CAN v3.17.1 Bluetooth IPA supplied by the user
+  (`P4-CAN-v3.17.1 (1).ipa`, CFBundleIdentifier `local.p4can.bluetooth`).
+  The native bridge is a clean Swift reimplementation based on the author's
+  published protocol and his Android `P4Link.java` (v4.0.07) behaviour.
+- The BLE service UUIDs and HTTP-over-BLE framing follow the author's published
+  P4can-Bluetooth protocol and the command strings embedded in firmware
+  v3.29.3-v99 (OTA image, verified locally). No firmware source is bundled.
+
 ## Apple Design Skill
 
 - Upstream: https://github.com/dickwu/apple-design-skill

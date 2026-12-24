@@ -51,7 +51,7 @@
 		<string>arm64</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>连接 TSL9 蓝牙模块读取车辆状态</string>
+	<string>通过蓝牙直连 P4-CAN，读取车辆状态和使用蓝牙车控台，或连接 TSL9 蓝牙模块读取状态。</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

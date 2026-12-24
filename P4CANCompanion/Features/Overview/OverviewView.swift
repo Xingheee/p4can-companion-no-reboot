@@ -126,6 +126,17 @@ struct OverviewView: View {
                 ConnectionAddressForm()
             }
 
+            Button {
+                Haptics.impact()
+                environment.selectTab(3)
+            } label: {
+                Label(L10n.t("没有热点？改用蓝牙直连", "No hotspot? Use Bluetooth instead"),
+                      systemImage: "dot.radiowaves.left.and.right")
+                    .font(.footnote.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+
             if environment.phase != .idle {
                 phaseLine
             }

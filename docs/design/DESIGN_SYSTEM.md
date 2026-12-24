@@ -218,3 +218,11 @@
 - `references/hig/writing.md` › Best practices
 - `references/hig/dark-mode.md` › Best practices
 - `references/hig/materials.md` › Liquid Glass, Standard materials
+
+## 6. v4.1.0 蓝牙增补
+
+- 顶层标签从 4 个增到 **5 个**：总览 / 控制 / 免重启 / **蓝牙** / 设置（HIG 的 5 项上限内）。iOS 26 的浮动标签栏与 iPad 顶部标签栏沿用系统。
+- 新的蓝牙 Hub 完全使用本设计的 token（`NRCard`、`NRSectionHeader`、`NRInlineBanner`、44pt 按钮与 Dynamic Type）。
+- **完整蓝牙车控台是刻意保留的原版页面**：为满足“完全复刻原蓝牙 App 功能”，`BluetoothConsole.html`（v3.17.1）原样打包，不重写其视觉。它以全屏 cover 打开，保留自己的 5 个底部标签，避免和主标签栏叠在一起；原生导航栏只加一个标题与「完成」关闭。这个例外不把原页面冒充成本次设计系统的一部分。
+- 原版页面的“外观”是**页面内主题**，写入 `p4can.ble.appearance` 后下次注入 `window.p4InitialAppearance`；它不改变主 App 跟随系统的外观，因此不再引入 App 级外观开关。
+- 连接控制是原生/页面共用同一 `P4BLELink`：Hub 的连接状态、扫描结果、OTA 可用性来自真实链路；DEBUG `P4CAN_BLE_PREVIEW=1` 只是验证页面用的桥（发布构建无此分支）。
