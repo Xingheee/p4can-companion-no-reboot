@@ -7,7 +7,6 @@ import SwiftUI
 /// modules stay in their own detail screens behind the other tabs.
 struct OverviewView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var showsGuide = false
 
     var body: some View {
         _ = environment.language
@@ -40,15 +39,14 @@ struct OverviewView: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            showsGuide = true
+                        NavigationLink {
+                            ConnectionSettingsView()
                         } label: {
-                            Image(systemName: "antenna.radiowaves.left.and.right")
+                            Image(systemName: "network")
                         }
-                        .accessibilityLabel(L10n.t("连接引导", "Connection guide"))
+                        .accessibilityLabel(L10n.t("设备连接设置", "Device connection settings"))
                     }
                 }
-                .sheet(isPresented: $showsGuide) { ConnectionGuideView() }
             }
         }
         .task { await pollOverviewAdditions() }
@@ -59,7 +57,7 @@ struct OverviewView: View {
 
     @ViewBuilder
     private var content: some View {
-        OverviewConnectionLine()
+        OverviewConnectionLine(link: environment.ble)
         if environment.isShowingCachedData || !environment.isOnline {
             overviewOfflineBanner
         }
@@ -126,11 +124,10 @@ struct OverviewView: View {
                 ConnectionAddressForm()
             }
 
-            Button {
-                Haptics.impact()
-                environment.selectTab(3)
+            NavigationLink {
+                ConnectionSettingsView()
             } label: {
-                Label(L10n.t("没有热点？改用蓝牙直连", "No hotspot? Use Bluetooth instead"),
+                Label(L10n.t("没有热点？使用蓝牙连接", "No hotspot? Use Bluetooth"),
                       systemImage: "dot.radiowaves.left.and.right")
                     .font(.footnote.weight(.semibold))
                     .frame(minHeight: 44)
@@ -192,6 +189,9 @@ struct OverviewView: View {
 private struct OverviewConnectionLine: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ObservedObject var link: P4BLELink
+
+    private var hasBluetoothBackup: Bool { link.connected && link.apiReady }
 
     var body: some View {
         Group {
@@ -234,7 +234,15 @@ private struct OverviewConnectionLine: View {
 
     private var accessibilityText: String {
         let state = environment.isOnline ? L10n.t("在线", "Online") : L10n.t("离线", "Offline")
-        var parts = ["\(state) · \(environment.host)"]
+        let path: String
+        if environment.isOnline && environment.activeTransport == .bluetooth {
+            path = "\(state) · \(pathName)"
+        } else if environment.isOnline && hasBluetoothBackup {
+            path = "\(state) · Wi-Fi · \(L10n.t("蓝牙备用", "Bluetooth backup"))"
+        } else {
+            path = "\(state) · \(pathName) · \(environment.host)"
+        }
+        var parts = [path]
         if let lastUpdated = environment.lastUpdated {
             parts.append(L10n.t("同步于 \(L10n.dateTime(lastUpdated, date: .omitted))",
                                 "Synced at \(L10n.dateTime(lastUpdated, date: .omitted))"))
@@ -242,13 +250,24 @@ private struct OverviewConnectionLine: View {
         return parts.joined(separator: "，")
     }
 
+    private var pathName: String {
+        environment.activeTransport == .bluetooth ? L10n.t("蓝牙", "Bluetooth") : "Wi-Fi"
+    }
+
     private var statusText: String {
         if environment.isOnline {
-            return environment.isShowingCachedData
-                ? L10n.t("在线 · 缓存预览", "Online · cached preview")
-                : L10n.t("在线 · \(environment.host)", "Online · \(environment.host)")
+            if environment.isShowingCachedData {
+                return L10n.t("在线 · 缓存预览", "Online · cached preview")
+            }
+            if environment.activeTransport == .bluetooth {
+                return L10n.t("在线 · 蓝牙", "Online · Bluetooth")
+            }
+            if hasBluetoothBackup {
+                return L10n.t("在线 · Wi-Fi + 蓝牙备用", "Online · Wi-Fi + Bluetooth backup")
+            }
+            return L10n.t("在线 · Wi-Fi · \(environment.host)", "Online · Wi-Fi · \(environment.host)")
         }
-        return L10n.t("离线 · \(environment.host)", "Offline · \(environment.host)")
+        return L10n.t("离线 · \(environment.host) / 蓝牙未连接", "Offline · \(environment.host) / Bluetooth not connected")
     }
 }
 

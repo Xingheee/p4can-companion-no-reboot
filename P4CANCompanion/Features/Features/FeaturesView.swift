@@ -614,8 +614,8 @@ struct FeaturesView: View {
             if id == "s3xy" {
                 environment.toast = P4Toast(
                     message: enabled
-                        ? L10n.t("S3XY 已开启，底部出现「蓝牙」标签", "S3XY enabled — the Bluetooth tab is now shown")
-                        : L10n.t("S3XY 已关闭，蓝牙标签已隐藏", "S3XY disabled — the Bluetooth tab is hidden"),
+                        ? L10n.t("S3XY 已开启，可在「设置 › 无线」里连接 S3XY 按钮", "S3XY enabled — connect S3XY buttons in Settings › Wireless")
+                        : L10n.t("S3XY 已关闭，S3XY 按钮将暂停连接", "S3XY disabled — S3XY button connections are paused"),
                     style: .info
                 )
             }

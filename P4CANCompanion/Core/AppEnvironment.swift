@@ -17,8 +17,8 @@ import Observation
 final class AppEnvironment {
     /// TSL9 蓝牙模块会话（只读）。与 HTTP 设备互不影响。
     let tsl9 = TSL9Device()
-    /// P4-CAN 蓝牙直连链路。`CBCentralManager` 只在首次打开蓝牙标签/控制台时创建；
-    /// 与原版蓝牙车控台的页面共用，所以 Hub 和完整控制台看到同一连接。
+    /// P4-CAN 蓝牙直连链路。它不是独立标签：统一连接页和 Wi-Fi 共用这一条链路；
+    /// `P4APIClient` 在 Wi-Fi 不可用时自动经它发送同一套 /api 请求。
     let ble = P4BLELink()
 
 
@@ -32,6 +32,8 @@ final class AppEnvironment {
     // MARK: - 连接状态
 
     private(set) var phase: Phase = .idle
+    /// 最近一次成功设备请求实际走的物理链路：同时在线时始终优先 Wi-Fi。
+    private(set) var activeTransport: P4TransportKind = .none
     private(set) var lastUpdated: Date?
     private(set) var host: String
     private(set) var isBusy = false
@@ -164,7 +166,7 @@ final class AppEnvironment {
     @ObservationIgnored var onLanguageChange: (@MainActor () -> Void)?
     /// 根标签栏注入：让页面里明确的“去诊断”等动作切到对应标签，
     /// 而不是再叠一个重复的详情页。标签索引由 RootTabBarController 固定为
-    /// 总览 0 / 控制 1 / 免重启 2 / 蓝牙 3 / 设置 4。
+    /// 总览 0 / 控制 1 / 免重启 2 / 设置 3。蓝牙不是独立标签，而是连接页中的备用链路。
     @ObservationIgnored var onSelectTab: (@MainActor (Int) -> Void)?
     /// 语言（持久化；system = 跟随系统）
     private(set) var language: AppLanguage = .system
@@ -401,7 +403,7 @@ final class AppEnvironment {
             resolved = (saved?.isEmpty == false) ? saved! : "192.168.4.1"
         }
         self.host = resolved
-        self.client = P4APIClient(host: resolved)
+        self.client = P4APIClient(host: resolved, bluetooth: ble)
         self.liveActivityEnabled = UserDefaults.standard.bool(forKey: Self.liveActivityDefaultsKey)
         let savedLanguage = UserDefaults.standard.string(forKey: L10n.defaultsKey) ?? "system"
         self.language = AppLanguage(rawValue: savedLanguage) ?? .system
@@ -433,6 +435,9 @@ final class AppEnvironment {
     /// 启动时 willConnectTo 与 didBecomeActive 都会调用：重建任务会取消正在进行的首轮请求，
     /// 快照与能力探测被取消，表现为首次启动偶发离线、新版功能入口晚出现。
     func start() {
+        // 只有用户之前成功连过蓝牙才自动连接；首次使用在「连接」页里显式扫描，
+        // 不会在 App 启动时平白弹出蓝牙权限。连上后与 Wi-Fi 独立，可同时在线。
+        ble.autoConnectIfNeeded()
         guard pollTask == nil else {
             Task { await refreshOnce() }
             return
@@ -467,7 +472,7 @@ final class AppEnvironment {
         }
         host = normalized
         UserDefaults.standard.set(normalized, forKey: Self.hostDefaultsKey)
-        client = P4APIClient(host: normalized)
+        client = P4APIClient(host: normalized, bluetooth: ble)
         // 换设备必须清状态：否则会继续以新地址的名义显示上一台车的车型/挡位/扭矩，
         // 且 hasRenderableData 为真会让新设备的缓存永不加载。
         resetDeviceState()
@@ -484,6 +489,7 @@ final class AppEnvironment {
 
     /// 清空与「某台设备」绑定的全部展示状态（切换设备地址时调用）。
     private func resetDeviceState() {
+        activeTransport = .none
         fastGroups = [:]
         slowGroups = [:]
         profileStatus = nil
@@ -606,6 +612,7 @@ final class AppEnvironment {
         let chipTemp = await chipTempTask
         let gauge = await gaugeTask
         guard isCurrent(currentClient) else { return }
+        setIfChanged(\.activeTransport, await currentClient.activeTransport())
         if let gauge {
             if let value = gauge, value.objectValue?["tpms"] != nil {
                 storeEndpoint(P4Route.feifanGauge, value)

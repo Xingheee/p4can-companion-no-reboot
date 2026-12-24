@@ -811,8 +811,8 @@ private struct AppSection: View {
         } header: {
             Text(L10n.t("App", "App"))
         } footer: {
-            Text(L10n.t("语言默认跟随系统，也可以在这里单独选择，切换后立即生效。蓝牙标签由「功能 → S3XY」开关控制：打开即显示，关闭即隐藏。",
-                        "The language follows your iPhone by default. Pick one here to override it; the change applies right away. The Bluetooth tab follows the S3XY switch in Features."))
+            Text(L10n.t("语言默认跟随系统，也可以在这里单独选择，切换后立即生效。S3XY 按钮在「设置 › 无线」里管理；P4-CAN 的蓝牙连接在「设置 › 设备连接」里管理。",
+                        "The language follows your iPhone by default. S3XY buttons live in Settings › Wireless; the P4-CAN Bluetooth link lives in Settings › Device connection."))
         }
         .sheet(isPresented: $showsGuide) { ConnectionGuideView() }
     }

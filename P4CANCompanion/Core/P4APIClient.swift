@@ -236,6 +236,10 @@ final class P4APIClient: Sendable {
 
     let baseURL: URL
     private let session: URLSession
+    /// Same long-lived direct BLE link the app's Bluetooth/connection screens use.
+    /// It is consulted only after Wi-Fi fails (or while Wi-Fi is known to be down).
+    private let bluetooth: P4BLELink?
+    private let hybrid = P4HybridState()
     /// 连接密码会话（`p4_session` cookie 的值）。登录 / 续会话成功后写入，每个请求显式带上：
     /// OTA 上传走独立的 ephemeral 会话，共享 cookie 存储带不过去。
     private let sessionCookie = P4SessionCookie()
@@ -251,7 +255,7 @@ final class P4APIClient: Sendable {
         "password", "passwd", "pass", "psk", "token", "secret", "api_key", "apikey", "current",
     ]
 
-    init(host: String) {
+    init(host: String, bluetooth: P4BLELink? = nil) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         var components = URLComponents()
         components.scheme = "http"
@@ -288,6 +292,7 @@ final class P4APIClient: Sendable {
             delegate: P4RedirectBlocker(),
             delegateQueue: nil
         )
+        self.bluetooth = bluetooth
     }
 
     /// 带 delegate 的 URLSession 不会自行释放：切换设备地址时旧客户端被丢弃，必须显式作废。
@@ -334,36 +339,182 @@ final class P4APIClient: Sendable {
         return components.url ?? baseURL
     }
 
+    func activeTransport() async -> P4TransportKind {
+        await hybrid.activeTransport()
+    }
+
+    private func bluetoothReady() async -> Bool {
+        guard let bluetooth else { return false }
+        return await bluetooth.transportReady
+    }
+
+    private func preferBluetooth(now: Date = Date()) async -> Bool {
+        guard await bluetoothReady() else { return false }
+        return await hybrid.preferBluetoothOnly(now: now)
+    }
+
+    /// Percent-encode query exactly like a URL. The BLE protocol only accepts
+    /// printable ASCII path bytes, so every query item must be encoded here.
+    private func pathWithQuery(_ path: String, _ query: [P4Param]) -> String {
+        guard !query.isEmpty else { return path }
+        var components = URLComponents()
+        components.path = path
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return components.string ?? path
+    }
+
+    private func bluetoothGet(_ method: String, resolved: String,
+                              query: [P4Param]) async throws -> P4JSON {
+        guard let bluetooth else { throw P4APIError(message: "蓝牙不可用") }
+        let result = await bluetooth.hybridRequestJSON(
+            method: method, pathWithQuery: pathWithQuery(resolved, query)
+        )
+        return try result.get()
+    }
+
+    private func bluetoothPostForm(resolved: String, form: [P4Param]) async throws -> P4JSON {
+        guard let bluetooth else { throw P4APIError(message: "蓝牙不可用") }
+        let result: Result<P4JSON, P4APIError>
+        if resolved == P4Route.accessLogin || resolved == P4Route.accessResume
+            || resolved == P4Route.accessChange {
+            // The original BLE page sends raw password/token for login and resume,
+            // and a urlencoded form for change. The BLE loopback tunnel always
+            // labels POST bodies as JSON, so this endpoint-specific body shape is
+            // what the firmware actually accepts over BLE.
+            let body: String
+            if resolved == P4Route.accessLogin {
+                body = form.first(where: { $0.key == "password" })?.value ?? ""
+            } else if resolved == P4Route.accessResume {
+                body = form.first(where: { $0.key == "token" })?.value ?? ""
+            } else {
+                var components = URLComponents()
+                components.queryItems = form.map { URLQueryItem(name: $0.key, value: $0.value) }
+                body = components.percentEncodedQuery ?? ""
+            }
+            result = await bluetooth.hybridRequestJSON(
+                method: "POST", pathWithQuery: resolved, body: body
+            )
+        } else {
+            result = await bluetooth.hybridRequestJSON(
+                method: "POST", pathWithQuery: pathWithQuery(resolved, form)
+            )
+        }
+        let json = try result.get()
+        if let token = json.objectValue?["token"]?.stringValue, !token.isEmpty {
+            sessionCookie.set(token)
+        }
+        return json
+    }
+
+    private func noteBluetoothSuccess(wifiFailed: Bool) async {
+        if wifiFailed {
+            await hybrid.noteBluetoothFallback()
+        } else {
+            await hybrid.noteBluetoothOnly()
+        }
+        // Wi-Fi being back must be noticed even while BLE is carrying requests.
+        Task { [weak self] in
+            guard let self, await self.hybrid.claimWiFiProbe() else { return }
+            if await self.probeWiFiReachable() { await self.hybrid.noteWiFiSuccess() }
+        }
+    }
+
+    /// A cheap reachability probe that does not itself fall back to BLE.
+    private func probeWiFiReachable() async -> Bool {
+        guard let url = URL(string: "/api/profile/status", relativeTo: baseURL)?.absoluteURL
+        else { return false }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 4
+        sessionCookie.apply(to: &request)
+        do {
+            _ = try await session.data(for: request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: - 请求
 
     /// GET 并解析为动态 JSON（强制回源，禁用缓存）。
     func get(_ path: String, query: [P4Param] = []) async throws -> P4JSON {
         let resolved = DeviceRoute.resolve(path)
+        if await preferBluetooth() {
+            if let value = try? await bluetoothGet("GET", resolved: resolved, query: query) {
+                await noteBluetoothSuccess(wifiFailed: false)
+                return value
+            }
+        }
         var request = URLRequest(url: url(for: resolved, query: query))
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         request.setValue("no-cache", forHTTPHeaderField: "Pragma")
-        let (data, response) = try await execute(request, path: resolved, query: query)
-        try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
-        return try Self.interpret(data: data, response: response, path: resolved)
+        do {
+            let (data, response) = try await execute(request, path: resolved, query: query)
+            await hybrid.noteWiFiSuccess()
+            try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
+            return try Self.interpret(data: data, response: response, path: resolved)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as P4APIError {
+            throw error
+        } catch {
+            if await bluetoothReady() {
+                do {
+                    let value = try await bluetoothGet("GET", resolved: resolved, query: query)
+                    await noteBluetoothSuccess(wifiFailed: true)
+                    return value
+                } catch { throw error }
+            }
+            throw error
+        }
     }
 
     /// POST（query 参数），与固件网页完全一致的调用方式。
     @discardableResult
     func post(_ path: String, query: [P4Param] = []) async throws -> P4JSON {
         let resolved = DeviceRoute.resolve(path)
+        if await preferBluetooth() {
+            if let value = try? await bluetoothGet("POST", resolved: resolved, query: query) {
+                await noteBluetoothSuccess(wifiFailed: false)
+                return value
+            }
+        }
         var request = URLRequest(url: url(for: resolved, query: query))
         request.httpMethod = "POST"
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await execute(request, path: resolved, query: query)
-        try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
-        return try Self.interpret(data: data, response: response, path: resolved)
+        do {
+            let (data, response) = try await execute(request, path: resolved, query: query)
+            await hybrid.noteWiFiSuccess()
+            try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
+            return try Self.interpret(data: data, response: response, path: resolved)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as P4APIError {
+            throw error
+        } catch {
+            if await bluetoothReady() {
+                do {
+                    let value = try await bluetoothGet("POST", resolved: resolved, query: query)
+                    await noteBluetoothSuccess(wifiFailed: true)
+                    return value
+                } catch { throw error }
+            }
+            throw error
+        }
     }
 
     /// POST `application/x-www-form-urlencoded`：`/api/access/*` 只读 body 里的参数。
     @discardableResult
     func postForm(_ path: String, form: [P4Param]) async throws -> P4JSON {
         let resolved = DeviceRoute.resolve(path)
+        if await preferBluetooth() {
+            if let value = try? await bluetoothPostForm(resolved: resolved, form: form) {
+                await noteBluetoothSuccess(wifiFailed: false)
+                return value
+            }
+        }
         var request = URLRequest(url: url(for: resolved))
         request.httpMethod = "POST"
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -373,9 +524,25 @@ final class P4APIClient: Sendable {
         // URLComponents 不转义 `+`，表单里 `+` 会被当成空格：手动补上。
         let body = (components.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
         request.httpBody = Data(body.utf8)
-        let (data, response) = try await execute(request, path: resolved, query: form)
-        try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
-        return try Self.interpret(data: data, response: response, path: resolved)
+        do {
+            let (data, response) = try await execute(request, path: resolved, query: form)
+            await hybrid.noteWiFiSuccess()
+            try Self.checkSize(data, limit: Self.maxJSONBytes, label: L10n.t("响应", "Response"))
+            return try Self.interpret(data: data, response: response, path: resolved)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as P4APIError {
+            throw error
+        } catch {
+            if await bluetoothReady() {
+                do {
+                    let value = try await bluetoothPostForm(resolved: resolved, form: form)
+                    await noteBluetoothSuccess(wifiFailed: true)
+                    return value
+                } catch { throw error }
+            }
+            throw error
+        }
     }
 
     /// 已登录会话：有 cookie 就算（是否仍有效以接口结果为准）。

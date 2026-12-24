@@ -69,13 +69,14 @@
 
 ---
 
-## addendum — v4.1.0 Bluetooth hub + original console
+## addendum — v4.2.0 unified Wi-Fi / Bluetooth connection
 
-范围：第五个「蓝牙」标签（原生 Hub）与全屏打开的原版 v3.17.1 蓝牙车控台。此范围评分：**Good**（限定于 Hub 与桥接架构；原版页面视觉不属于本次重设计）。
+范围：4 标签架构下的「设备连接」统一页、蓝牙备用链路、Wi-Fi 优先/蓝牙兜底决策与总览状态行；原版蓝牙车控台只作为二级兼容入口。评分：**Good**（统一样式部分；原版页面不属于本设计系统）。
 
-- **What works**：Hub 沿用 `NRCard` / `NRInlineBanner` / `NRSectionHeader`，44pt 按钮与 Dynamic Type；主标签变 5 个，仍在 HIG 的 5 项内。连接状态、扫描候选、错误提示用文字 + 图标；没有颜色单一载体。
-- **What works**：完整原版控制台通过全屏 cover 打开，拥有自己的 5 个底部标签；不会在主 App 的标签栏里叠第二套导航。原生「完成」提供明确退出；不会出现“层层嵌套”的返回栈。
-- **Craft note**：两种视觉语言（新 Hub 的克制系统风、原版页面自带的主题色/排版）并置是一个有意识的取舍：功能 100% 复刻优先于统一字号与配色。Hub 明确写“原版 v3.17.1 页面”，不让用户误以为是新设计。
-- **Improvement [Medium]**：原版页面固定为 v3.17.1，页面自带“APP 更新”卡片在本分支只显示“界面已是最新”。原因是签名页面包热更新未移植（`/native/ui-update/*` 返回内置/无更新）。文案诚实，但“检查”按钮没有实际更新能力。修复：下一版移植 PageVerify/签名验证与版本化页面注入，或明确隐藏该卡。
-- **Improvement [Medium]**：Hub 目前显示连接状态的区域需要在真实 iOS 上验证；模拟器只有 unsupported 状态。文字“模拟器没有蓝牙”来自真实 `CBCentralManager` 状态，不是伪造；但没有在真机验证配对/重连/扫描的无障碍朗读。见 [VERIFICATION.md](../VERIFICATION.md)。
-- **Platform notes**：CoreBluetooth 是 iOS 17 部署目标可用的 API；`NSBluetoothAlwaysUsageDescription` 已更新。iOS 无法给外设 MAC 地址，页面里的 address 是 `CBPeripheral.identifier` UUID；这是平台限制，不伪装成 MAC。
+- **What works**：删除了 v4.1.0 的第五个「蓝牙」标签，连接入口回到「设置 › 设备连接」；同页以系统 Inset Grouped List 呈现当前承载、Wi-Fi 地址、蓝牙备用段、访问控制。没有另起炉灶的 Hub 或双导航。
+- **What works**：界面明确区分“链路已连接”和“当前承载”。总览只显示实际承载（Wi-Fi / Wi-Fi + 蓝牙备用 / 蓝牙），不暗示两条链路同时发请求。连接段底部的说明直接对应其下 `P4APIClient` 的真实行为：同时在线时优先 Wi-Fi，Wi-Fi 传输失败自动改走蓝牙，恢复后切回。
+- **Craft note**：状态使用文字 + SF Symbol，按钮是系统原生列表行，扫描进度/空态/错误态都有下一步动作；扫描结果展示 RRSI/名称/标识，走 `@ObservedObject` 的真实状态，不伪造设备。Dynamic Type 下说明文字可多行。
+- **Improvement [Medium]**：模拟器只有 unsupported BLE 状态。已连接 UI 是 DEBUG `P4CAN_BLE_UI_CONNECTED=1` 的状态模拟；Wi-Fi 优先/兜底由 DEBUG transport mock 验证，均不是射频验证。真机仍应检查配对、连接超时、扫描列表、断连重试的 VoiceOver 顺序。见 [VERIFICATION.md](../VERIFICATION.md)。
+- **Improvement [Medium]**：`downloadData` / `uploadFirmware` 还没有原生 BLE 路径，UI 目前只在线上说明与原版二级入口中提供 BLE OTA；如果未来要在纯蓝牙下完整“无 Wi-Fi”，这两条应统一进策略层。
+- **Craft note**：原版 v3.17.1 的二维码控制台仍是二级全屏入口，自带五标签与主题色；原生连接页已明确标注“原版蓝牙车控台 / 蓝牙专属功能”，不把它冒充本次设计的一部分。其签名页面远程更新仍未移植（卡片会显示界面已是最新）。
+- **Platform notes**：`autoConnectIfNeeded` 只在曾成功连接过一台设备时自动扫描，首次使用由连接页显式触发扫描/权限；这样不会因为启动 App 误弹权限。iOS 无法取 MAC，UI 里的设备地址是 `CBPeripheral.identifier` UUID。

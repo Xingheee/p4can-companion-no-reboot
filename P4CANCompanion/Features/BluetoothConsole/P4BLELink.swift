@@ -23,7 +23,7 @@ typealias P4BLEReply = ([String: Any]) -> Void
 /// All state and CoreBluetooth callbacks are on the main actor.
 @MainActor
 final class P4BLELink: NSObject, ObservableObject {
-    // MARK: Published state for the native Bluetooth hub
+    // MARK: Published state for the connection section and original console
 
     @Published private(set) var connected = false
     @Published private(set) var apiReady = false
@@ -158,6 +158,22 @@ final class P4BLELink: NSObject, ObservableObject {
     /// Create the central manager. On the simulator this becomes `.unsupported`
     /// without prompting — the UI then explains that Bluetooth needs a phone.
     func prepare() {
+        #if DEBUG
+        // Screenshot-only: exercise the "connected over Bluetooth while Wi-Fi
+        // stays active" layout without a BLE radio. Never compiled in release.
+        if ProcessInfo.processInfo.environment["P4CAN_BLE_UI_CONNECTED"] == "1" {
+            connected = true
+            apiReady = true
+            maxPacket = 191
+            otaAvailable = true
+            status = [
+                "fw": "v3.29.3-v99 (mock)", "up": "7200s", "heap": "184320", "can": "1",
+                "perm": "0", "hs": "0", "fog": "0", "amb": "1", "ambp": "5", "ash": "0",
+                "ota": "0", "ws": "0", "wsp": "0"
+            ]
+            return
+        }
+        #endif
         if central == nil {
             central = CBCentralManager(delegate: self, queue: .main, options: [
                 CBCentralManagerOptionShowPowerAlertKey: false
@@ -166,8 +182,19 @@ final class P4BLELink: NSObject, ObservableObject {
     }
 
     /// Try to reconnect to the last P4-CAN once per launch (unless the user
-    /// already connected from the hub). Mirrors the original app's startup scan.
+    /// already connected from the connection screen). Mirrors the original app's startup scan.
     func autoConnectIfNeeded() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["P4CAN_BLE_UI_CONNECTED"] == "1" {
+            prepare()
+            return
+        }
+        #endif
+        // First use must be explicit (a scan/connect tap from the connection
+        // screen), otherwise merely launching the app would show the iOS
+        // Bluetooth permission prompt. Once a device has connected, reconnect
+        // quietly on later launches and keep it alongside Wi-Fi.
+        guard UserDefaults.standard.string(forKey: lastDeviceKey) != nil else { return }
         autoConnectWanted = true
         prepare()
         resumeHost()
@@ -204,7 +231,7 @@ final class P4BLELink: NSObject, ObservableObject {
     }
 
     /// Called when the console's WebView goes away. The link stays initialized
-    /// for the hub; the caller decides whether to disconnect.
+    /// for the connection UI; the caller decides whether to disconnect.
     func cancelTransientWork() {
         pickWork?.cancel()
         cancelLinkTimer()
@@ -1086,6 +1113,76 @@ final class P4BLELink: NSObject, ObservableObject {
         }
         record(otaMessage)
         publishOta()
+    }
+}
+
+// MARK: - HTTP-over-BLE client used by the native app transport
+
+extension P4BLELink {
+    /// True only when the tunnel has completed the `who` handshake and reported
+    /// `api=1`. The connection section and console use the same condition.
+    var transportReady: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["P4CAN_BLE_HYBRID_MOCK"] == "1" { return true }
+        #endif
+        return connected && apiReady
+    }
+
+    /// Perform an API call through the existing JSON response path. This is
+    /// used by `P4APIClient` as its Bluetooth fallback, so native controls keep
+    /// working without Wi-Fi. `pathWithQuery` starts with `/api/…`.
+    func hybridRequestJSON(method: String, pathWithQuery: String, body: String = "") async -> Result<P4JSON, P4APIError> {
+        #if DEBUG
+        // DEBUG-only end-to-end exercise of the Wi-Fi → BLE fallback policy:
+        // once the Wi-Fi request fails, P4APIClient calls this method. With
+        // P4CAN_BLE_HYBRID_MOCK=1 the "BLE tunnel" is backed by the local HTTP
+        // mock so the app itself can demonstrate switching and Wi-Fi priority.
+        // Release builds never take this branch.
+        if ProcessInfo.processInfo.environment["P4CAN_BLE_HYBRID_MOCK"] == "1" {
+            guard let url = URL(string: "http://127.0.0.1:8080" + pathWithQuery) else {
+                return .failure(P4APIError(message: "无效的 mock 地址"))
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.timeoutInterval = 10
+            if !body.isEmpty {
+                request.httpBody = Data(body.utf8)
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200..<300).contains(code) else {
+                    return .failure(P4APIError(message: "mock HTTP \(code)", status: code))
+                }
+                let json = try JSONDecoder().decode(P4JSON.self, from: data)
+                return .success(json)
+            } catch {
+                return .failure(P4APIError(message: "BLE mock 不可用：\(error.localizedDescription)"))
+            }
+        }
+        #endif
+        return await withCheckedContinuation { continuation in
+            route(path: "/b" + pathWithQuery, method: method, body: body) { answer in
+                if answer["ok"] as? Bool == false {
+                    let message = (answer["error"] as? String) ?? "蓝牙请求失败"
+                    let isAuth = message == "auth-required" || message.contains("encrypted-link-required")
+                    continuation.resume(returning: .failure(P4APIError(
+                        message: message,
+                        status: isAuth ? 401 : nil,
+                        deviceError: isAuth ? message : nil
+                    )))
+                    return
+                }
+                guard let data = try? JSONSerialization.data(withJSONObject: answer),
+                      let json = try? JSONDecoder().decode(P4JSON.self, from: data)
+                else {
+                    continuation.resume(returning: .failure(P4APIError(message: "蓝牙响应不是 JSON")))
+                    return
+                }
+                continuation.resume(returning: .success(json))
+            }
+        }
     }
 }
 

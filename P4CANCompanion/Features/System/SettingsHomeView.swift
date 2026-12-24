@@ -9,6 +9,14 @@ struct SettingsHomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var pendingAction: MaintenanceAction?
     @State private var showsBluetooth = false
+    @State private var opensConnectionForDebug = false
+
+    private var connectionSubtitle: String {
+        let path = environment.activeTransport == .bluetooth ? L10n.t("蓝牙", "Bluetooth") : "Wi-Fi"
+        return environment.isOnline
+            ? "\(path) · \(environment.host)"
+            : "\(L10n.t("离线", "Offline")) · \(environment.host)"
+    }
 
     var body: some View {
         _ = environment.language
@@ -32,8 +40,20 @@ struct SettingsHomeView: View {
             .p4RootPage(L10n.t("设置", "Settings"))
             .refreshable { await environment.refreshOnce() }
             .task {
+                #if DEBUG
+                // Screenshot hook: open the unified connection screen directly.
+                // Check this before any awaited call so a slow old endpoint
+                // cannot delay navigation.
+                if ProcessInfo.processInfo.environment["P4CAN_CONNECTION_SCREEN"] == "1" {
+                    opensConnectionForDebug = true
+                    return
+                }
+                #endif
                 // Remove the log row immediately when an old firmware answers 404.
                 _ = await environment.refreshEndpoint(P4Route.eapNrStats)
+            }
+            .fullScreenCover(isPresented: $opensConnectionForDebug) {
+                NavigationStack { ConnectionSettingsView() }
             }
             .sheet(isPresented: $showsBluetooth) {
                 BluetoothView()
@@ -70,7 +90,7 @@ struct SettingsHomeView: View {
             } label: {
                 IconRow(
                     title: L10n.t("设备连接", "Device connection"),
-                    subtitle: "\(environment.host) · \(environment.isOnline ? L10n.t("在线", "online") : L10n.t("离线", "offline"))",
+                    subtitle: connectionSubtitle,
                     systemImage: "network",
                     tint: P4Palette.blue
                 )
@@ -117,8 +137,8 @@ struct SettingsHomeView: View {
         } header: {
             Text(L10n.t("设备", "Device"))
         } footer: {
-            Text(L10n.t("连接密码由固件校验，保存在系统钥匙串中。Wi-Fi 与蓝牙的连接方式在「无线」里管理。",
-                        "The firmware checks the connection password and it is kept in the system Keychain. Wi-Fi and Bluetooth links live under Wireless."))
+            Text(L10n.t("连接密码由固件校验，保存在系统钥匙串中。Wi-Fi 与蓝牙连接方式都在「设备连接」里管理。",
+                        "The firmware checks the connection password and it is kept in the system Keychain. Wi-Fi and Bluetooth links are managed under Device connection."))
         }
     }
 
@@ -537,20 +557,21 @@ private enum MaintenanceAction: String, CaseIterable, Identifiable {
 struct ConnectionSettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showsGuide = false
+    @State private var showsConsole = false
+
+    private var activeTransportName: String {
+        switch environment.activeTransport {
+        case .wifi: return "Wi-Fi"
+        case .bluetooth: return L10n.t("蓝牙", "Bluetooth")
+        case .none: return "—"
+        }
+    }
 
     var body: some View {
         _ = environment.language
-        return List {
+        return ScrollViewReader { proxy in
+            List {
             Section {
-                ConnectionAddressForm(showGuideButton: false)
-            } header: {
-                Text(L10n.t("设备地址", "Device address"))
-            } footer: {
-                Text(L10n.t("默认接入 P4-CAN 的 Wi-Fi 热点并使用 192.168.4.1。也可以填写 host:port 或完整的 http(s) 地址。",
-                            "By default join the P4-CAN hotspot and use 192.168.4.1. A host:port or full http(s) address also works."))
-            }
-
-            Section(L10n.t("当前状态", "Current state")) {
                 LabeledContent(L10n.t("连接", "Connection")) {
                     HStack(spacing: 8) {
                         LiveDot(
@@ -561,15 +582,37 @@ struct ConnectionSettingsView: View {
                             .foregroundStyle(.primary)
                     }
                 }
-                LabeledContent(L10n.t("设备地址", "Address"), value: environment.host)
+                LabeledContent(L10n.t("当前承载", "Active path"),
+                               value: environment.isOnline ? activeTransportName : "—")
+                if environment.isOnline, environment.activeTransport == .bluetooth {
+                    LabeledContent(L10n.t("设备", "Device"), value: L10n.t("P4-CAN · 蓝牙直连", "P4-CAN · Bluetooth"))
+                } else {
+                    LabeledContent(L10n.t("Wi-Fi 地址", "Wi-Fi address"), value: environment.host)
+                }
                 if let date = environment.lastUpdated {
-                    LabeledContent(L10n.t("最近同步", "Last sync"),
-                                   value: L10n.dateTime(date))
+                    LabeledContent(L10n.t("最近同步", "Last sync"), value: L10n.dateTime(date))
                 }
                 if environment.isShowingCachedData, let cachedAt = environment.cachedAt {
                     LabeledContent(L10n.t("显示缓存", "Showing cache"), value: L10n.dateTime(cachedAt))
                 }
+            } header: {
+                Text(L10n.t("链路状态", "Link status"))
+            } footer: {
+                Text(L10n.t("同一份设备数据，两种传输方式。Wi-Fi 与蓝牙同时可用时优先 Wi-Fi。",
+                            "One device API, two transports. Wi-Fi is preferred whenever both are available."))
             }
+
+            Section {
+                ConnectionAddressForm(showGuideButton: false)
+            } header: {
+                Text(L10n.t("Wi-Fi · 优先", "Wi-Fi · preferred"))
+            } footer: {
+                Text(L10n.t("默认接入 P4-CAN 的 Wi-Fi 热点并使用 192.168.4.1。也可以填写 host:port 或完整的 http(s) 地址。",
+                            "By default join the P4-CAN hotspot and use 192.168.4.1. A host:port or full http(s) address also works."))
+            }
+
+            BluetoothConnectionSection(link: environment.ble)
+                .id("bluetooth-section")
 
             if let status = environment.accessStatus {
                 Section(L10n.t("访问控制", "Access")) {
@@ -604,12 +647,52 @@ struct ConnectionSettingsView: View {
                 Text(L10n.t("如果设备刚刚重启，等它重新上线后会自动恢复轮询。",
                             "If the device just restarted, polling resumes automatically once it is back."))
             }
+
+            Section {
+                Button {
+                    Haptics.impact()
+                    showsConsole = true
+                } label: {
+                    Label(L10n.t("原版蓝牙车控台", "Original Bluetooth console"),
+                          systemImage: "rectangle.inset.filled.and.person.filled")
+                }
+            } header: {
+                Text(L10n.t("蓝牙专属功能", "Bluetooth-only features"))
+            } footer: {
+                Text(L10n.t("原版 v3.17.1 页面提供虚拟 S3XY 按键、蓝牙 OTA 与仪表台布局等完整功能。日常车控可直接使用本 App 的原生页面，它们同样支持蓝牙兜底。",
+                            "The original v3.17.1 page provides virtual S3XY buttons, BLE OTA and cluster layout. Everyday controls use this app's native screens, which also work over Bluetooth."))
+            }
         }
         .listStyle(.insetGrouped)
         .p4ListStyle()
         .navigationTitle(L10n.t("设备连接", "Device connection"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsGuide) { ConnectionGuideView() }
+        .fullScreenCover(isPresented: $showsConsole) {
+            NavigationStack {
+                BluetoothConsoleView(link: environment.ble)
+            }
+        }
+        .task {
+            #if DEBUG
+            // Screenshot hook: open the original feature console from the
+            // unified connection screen.
+            if ProcessInfo.processInfo.environment["P4CAN_BLE_CONSOLE"] == "1" {
+                showsConsole = true
+            }
+            #endif
+        }
+        .task {
+            #if DEBUG
+            // Screenshot hook: scroll the unified connection page to the
+            // Bluetooth section without needing input automation.
+            if ProcessInfo.processInfo.environment["P4CAN_CONNECTION_SCROLL"] == "bluetooth" {
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation { proxy.scrollTo("bluetooth-section", anchor: .top) }
+            }
+            #endif
+        }
+        }
     }
 }
 
