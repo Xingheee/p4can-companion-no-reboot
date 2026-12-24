@@ -21,6 +21,12 @@
 | **设计方法** | 按 Apple Design Skill 的改善模式先制定 token 与线框，再用可访问性、平台惯例、视觉、交互、文案五镜审查并复核。见 [设计系统与记录](docs/design/DESIGN_SYSTEM.md) 与 [设计评审](docs/design/DESIGN_REVIEW.md)。 |
 | **验证** | iOS 27.3 模拟器构建成功；iPhone 18 Pro 截屏（浅色、深色、最大动态字体）与 iPad Pro 11-inch (M5) regular-width 截屏；`NoRebootTelemetrySmoke` 全部断言通过。完整记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。 |
 
+### 下载未签名 IPA
+
+- [GitHub Release v4.0.0](https://github.com/Xingheee/p4can-companion-no-reboot/releases/tag/v4.0.0) → `P4CANCompanion-v4.0.0-unsigned.ipa`
+- SHA-256：`a4b244b0dee865fd5be59bca7f1a4a8308cbc099f1097e81f44c60ec96430b22`
+- 这是 **未签名** 的 arm64 iPhoneOS 包（iOS 17+）。请用 AltStore / Sideloadly / zsign 按自己的 Apple ID 重签；主 App 与 `P4CANWidgetExtension` 必须使用同一个 Team / 证书签名。详见 [v4.0.0 发布与安装说明](docs/RELEASE_v4.0.0.md)。
+
 ### 截图（iPhone 18 Pro · iOS 27.3 模拟器 · mock 数据）
 
 | 总览 | 控制 | 免重启 | 设置 |
