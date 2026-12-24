@@ -1,0 +1,57 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "P4-CAN 状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P4-CAN Status"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P4-CAN 狀態"
+          }
+        }
+      }
+    },
+    "在 Mac 上快速打开 P4-CAN 控制台。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the P4-CAN console quickly on your Mac."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上快速打開 P4-CAN 控制台。"
+          }
+        }
+      }
+    },
+    "控制台在 Mac 窗口中运行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The console runs in its Mac window"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制台在 Mac 視窗中執行"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

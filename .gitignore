@@ -1,0 +1,61 @@
+# macOS
+.DS_Store
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+
+# 构建产物（源码与文档要保留，只忽略二进制）
+build/Payload/
+build/mac/
+build/dd/
+build/dd-mac/
+build/dd-release/
+build/dd-ipa/
+build/dd-ipa2/
+build/dd-sim/
+build/*.ipa
+build/*.ipa
+build/*.zip
+
+# 本地调试截图（不随源码提交）
+build/screenshots/v*.png
+build/screenshots/ui-*.png
+build/screenshots/cache-*.png
+build/screenshots/rf-*.png
+build/preview/
+build/dd-device/
+build/dd-ipa/
+build/ipa-stage/
+build/firmware-analysis/
+# 本机真机调试脚本（含个人 UDID / Team id）
+build/device-run.sh
+
+# 固件构建工作区（只保留源码与说明，不提交编译产物）
+build/firmware-build/stock/
+build/firmware-build/out*/
+build/firmware-build/P4-CAN-Universal-v3.29.3/build/
+build/firmware-build/P4-CAN-Universal-v3.29.3/out*/
+build/firmware-build/**/*.elf
+build/firmware-build/**/*.merged.bin
+build/firmware-build/*.ino.bin
+build/firmware-build/*.bin
+build/firmware-build/*.zip
+build/firmware-build/upstream-3.35.2/
+build/firmware-build/P4-CAN-Universal-v3.35.2/build/
+build/firmware-build/P4-CAN-Universal-v3.35.2-zh/build/
+build/firmware-build/upstream-3.35.3/
+build/firmware-build/P4-CAN-Universal-v3.35.3/build/
+build/firmware-build/P4-CAN-Universal-v3.35.3-zh/build/
+
+# 本地构建中间产物
+.derived/
+build/firmware-build/P4-CAN-Universal-v3.35.3-app-zh/build/
+build/firmware-build/P4-CAN-Universal-v3.35.3-app-eapnr/build/
