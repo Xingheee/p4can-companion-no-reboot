@@ -1,5 +1,8 @@
 # P4CAN Companion · No-Reboot Edition
 
+> [!NOTE]
+> 本仓库是独立的原生重写版。若你要的是「直接修改原作者 baicyber 的 P4Bluetooth 3.17.1 蓝牙 App 安装包」，请看新仓库 **[p4can-bluetooth-wifi-hybrid](https://github.com/Xingheee/p4can-bluetooth-wifi-hybrid)**（保留原版五菜单与 P4Link，在链路卡内加入 Wi-Fi 优先通道）。
+
 **基于 [Kaiser-DMr/p4can-companion](https://github.com/Kaiser-DMr/p4can-companion) 的 iOS 应用适配 [baicyber/P4can-No-Reboot](https://github.com/baicyber/P4can-No-Reboot) 固件，并按 [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill) 完成界面与信息架构重构。**
 
 - 版本：4.2.0 (420)，最低 iOS / iPadOS 17，Mac Catalyst 14+
